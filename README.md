@@ -190,7 +190,7 @@ Default policy blocks scores >=80, KEV-listed findings and missing CVSS/EPSS evi
 
 Start the application normally, then select **Release Risk Guard** on the main page or navigate to `/release`. Upload local files, review computed evidence and export JSON. No external network calls are made by this workspace. The browser page has smaller input limits than the CLI. The workspace is English-only and preserves the existing application's design and behavior elsewhere.
 
-### SARIF 2.1.0 export (CLI)
+### SARIF 2.1.0 export (browser and CLI)
 
 ```powershell
 python -m vulngraph.sarif current.json -o findings.sarif
@@ -198,10 +198,14 @@ python -m vulngraph.sarif current.json -o findings.sarif
 
 The export represents observed dependency advisories with stable finding fingerprints and evidence metadata. Demo reports require `--allow-demo` and remain clearly marked fictional. No source-file or line locations are invented; consumers requiring physical locations may omit these results. Compatibility with individual SARIF consumers has not been verified.
 
-### OpenVEX evidence review (CLI)
+### OpenVEX evidence review (browser and CLI)
 
 ```powershell
 python -m vulngraph.vex_review current.json supplier-vex.json -o vex-review.json
 ```
 
 Regenerate reports with this version to include exact package URLs. The review supports a limited [OpenVEX v0.2.0](https://github.com/openvex/spec) direct-product subset: exact versioned PURL and advisory name/alias matching, status claims, justification and conflict reporting. It does not validate signatures or authenticate publishers, fully validate OpenVEX schemas, resolve nested products, or suppress findings. Every match requires manual review; risk scores and gate policy are unchanged.
+
+### Advanced browser evidence
+
+Open **Release Risk Guard** (`/release`) and scroll to **VEX & SARIF workspace**. Select the exported report and, for VEX, the supplier document. The browser supports files up to 1 MB each, up to 1,000 findings and 200 VEX statements with at most 10 products per statement. It exports evidence without changing the underlying report, risk scores or release gate. The new workspace uses CSS 3D-inspired animation with reduced-motion support; the main dashboard is preserved.
