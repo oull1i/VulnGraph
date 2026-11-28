@@ -26,7 +26,7 @@ def build_report(analysis: Analysis) -> dict:
             findings.append({
                 "id": advisory.identifier, "title": advisory.title,
                 "component_ref": ref, "component": c.name, "version": c.version,
-                "ecosystem": c.ecosystem or "unknown", "depth": c.depth,
+                "ecosystem": c.ecosystem or "unknown", "purl": c.purl, "depth": c.depth,
                 "direct": c.direct, "cvss": advisory.cvss, "epss": advisory.epss,
                 "kev": advisory.kev, "source": advisory.source, "aliases": list(advisory.aliases),
                 "link": advisory.link, "fixed_version": advisory.fixed_version,
