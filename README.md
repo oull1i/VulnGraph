@@ -172,3 +172,16 @@ VulnGraph is a **defensive vulnerability intelligence / software-supply-chain** 
 Vulnerability lookup: [OSV](https://osv.dev/) · Exploitation probability: [FIRST EPSS](https://www.first.org/epss/) · Known exploited catalog: [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) · SBOM specification: [CycloneDX](https://cyclonedx.org/).
 
 **License:** [MIT](LICENSE). Acknowledgment of third-party vulnerability information does not imply endorsement or verified accuracy.
+
+
+## Engineering upgrade — Release Risk Guard
+
+Generate two reports for the same project, source set and business context, then compare observed vulnerability findings or enforce a release policy:
+
+```powershell
+python -m vulngraph.release_guard diff previous.json current.json -o delta.json
+python -m vulngraph.release_guard gate current.json --min-score 80 -o gate.json
+python -m vulngraph.release_guard gate current.json --baseline previous.json -o gate-new.json
+```
+
+Default policy blocks scores >=80, KEV-listed findings and missing CVSS/EPSS evidence. A clean result is inconclusive unless coverage has been independently reviewed and the operator explicitly supplies `--confirm-coverage`; this declaration is not verification by the tool. Warnings also make the default gate inconclusive. Exit codes: 0 policy pass, 1 blocked/inconclusive, 2 invalid input. Baseline mode evaluates new and changed findings only. Demo reports require explicit `--allow-demo`. Finding identity uses exact advisory ID and component ref; missing findings do not prove remediation. Use this CLI in an authorized build pipeline after generating comparable reports; it does not prove exploitability or safety. Dashboard integration and a production pipeline configuration are not included in this iteration.
