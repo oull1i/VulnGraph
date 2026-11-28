@@ -139,3 +139,36 @@ async def release_analysis(request: Request):
                                        allow_demo=allow_demo, coverage_confirmed=coverage)
     except (ValueError, TypeError, RecursionError) as exc:
         raise HTTPException(status_code=422, detail="Invalid or incompatible report, policy or JSON input.") from exc
+
+
+@app.post("/api/evidence")
+async def evidence_review(request: Request):
+    from starlette.concurrency import run_in_threadpool
+    from .vex_review import review
+    from .sarif import to_sarif
+    if request.headers.get("content-type", "").split(";", 1)[0].strip() != "application/json":
+        raise HTTPException(status_code=415, detail="Content-Type must be application/json.")
+    try:
+        raw = bytearray()
+        async for part in request.stream():
+            if len(raw) + len(part) > 3_000_000:
+                raise HTTPException(status_code=413, detail="Maximum request size is 3 MB.")
+            raw.extend(part)
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid input.")
+        report = data.get("report")
+        allow_demo = data.get("allow_demo", False)
+        if type(allow_demo) is not bool or not isinstance(report, dict) or not isinstance(report.get("findings"), list) or len(report["findings"]) > 1000:
+            raise ValueError("Invalid report or over 1,000 findings.")
+        if data.get("mode") == "sarif":
+            return await run_in_threadpool(to_sarif, report, allow_demo=allow_demo)
+        if data.get("mode") != "vex":
+            raise ValueError("Invalid mode.")
+        vex = data.get("vex")
+        statements = vex.get("statements") if isinstance(vex, dict) else None
+        if not isinstance(statements, list) or len(statements)>200 or any(not isinstance(s,dict) or not isinstance(s.get("products"),list) or len(s["products"])>10 for s in statements):
+            raise ValueError("Invalid or oversized VEX.")
+        return await run_in_threadpool(review, report, vex, allow_demo=allow_demo)
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid or unsupported evidence document, report or limits.") from exc
