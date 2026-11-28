@@ -189,3 +189,11 @@ Default policy blocks scores >=80, KEV-listed findings and missing CVSS/EPSS evi
 ### Browser workspace
 
 Start the application normally, then select **Release Risk Guard** on the main page or navigate to `/release`. Upload local files, review computed evidence and export JSON. No external network calls are made by this workspace. The browser page has smaller input limits than the CLI. The workspace is English-only and preserves the existing application's design and behavior elsewhere.
+
+### SARIF 2.1.0 export (CLI)
+
+```powershell
+python -m vulngraph.sarif current.json -o findings.sarif
+```
+
+The export represents observed dependency advisories with stable finding fingerprints and evidence metadata. Demo reports require `--allow-demo` and remain clearly marked fictional. No source-file or line locations are invented; consumers requiring physical locations may omit these results. Compatibility with individual SARIF consumers has not been verified.
