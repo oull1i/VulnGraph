@@ -4,7 +4,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.request import urlopen
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 base=os.environ["APP_URL"]
 for _ in range(60):
@@ -34,17 +34,17 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     page.locator("#current").set_input_files(f)
     page.locator("#demo").check()
     page.locator("#run").click()
-    page.wait_for_function("document.querySelector('#status').textContent === 'Analysis complete.'")
+    expect(page.locator("#status")).to_have_text("Analysis complete.", timeout=30000)
     assert page.locator("#metrics").get_by_text("Policy status").is_visible()
     page.locator("#evidence-report").set_input_files(f)
     page.locator("#evidence-demo").check()
     page.locator("#sarif-run").click()
-    page.wait_for_function("document.querySelector('#advanced-status').textContent === 'Evidence ready.'")
-    assert "2.1.0" in page.locator("#advanced-raw").inner_text()
+    expect(page.locator("#advanced-status")).to_have_text("Evidence ready.", timeout=30000)
+    assert "2.1.0" in page.locator("#advanced-raw").text_content()
     assert not errors, errors
     page.screenshot(path="engineering-desktop.png",full_page=True)
     page.set_viewport_size({"width":390,"height":844})
     assert page.locator("#run").is_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
+    assert page.locator("body").evaluate("(node) => node.scrollWidth <= node.ownerDocument.documentElement.clientWidth + 2")
     page.screenshot(path="engineering-mobile.png",full_page=True)
     browser.close()
