@@ -101,3 +101,41 @@ async def analyze(request: Request):
         raise HTTPException(status_code=400, detail="Malformed JSON request.") from exc
     except InputError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/release", include_in_schema=False)
+def release_workspace():
+    return FileResponse(ROOT / "static" / "engineering.html")
+
+
+@app.post("/api/release")
+async def release_analysis(request: Request):
+    from starlette.concurrency import run_in_threadpool
+    from .release_guard import compare, gate
+    if request.headers.get("content-type", "").split(";", 1)[0].strip() != "application/json":
+        raise HTTPException(status_code=415, detail="Content-Type must be application/json.")
+    try:
+        chunks = bytearray()
+        async for part in request.stream():
+            if len(chunks) + len(part) > 3_000_000:
+                raise HTTPException(status_code=413, detail="Maximum combined request size is 3 MB.")
+            chunks.extend(part)
+        data = json.loads(chunks)
+        if not isinstance(data, dict) or data.get("mode") not in ("diff", "gate"):
+            raise ValueError("Invalid mode.")
+        current, baseline = data.get("current"), data.get("baseline")
+        for report in (current, baseline):
+            if report is not None and (not isinstance(report, dict) or not isinstance(report.get("findings"), list) or len(report["findings"]) > 5000):
+                raise ValueError("Invalid report or more than 5,000 findings.")
+        allow_demo = data.get("allow_demo", False)
+        coverage = data.get("coverage_confirmed", False)
+        if type(allow_demo) is not bool or type(coverage) is not bool:
+            raise ValueError("Policy flags must be booleans.")
+        if data["mode"] == "diff":
+            if baseline is None:
+                raise ValueError("Baseline report is required.")
+            return await run_in_threadpool(compare, baseline, current, allow_demo=allow_demo)
+        return await run_in_threadpool(gate, current, baseline=baseline, min_score=data.get("min_score", 80),
+                                       allow_demo=allow_demo, coverage_confirmed=coverage)
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid or incompatible report, policy or JSON input.") from exc
