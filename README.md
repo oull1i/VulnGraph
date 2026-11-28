@@ -197,3 +197,11 @@ python -m vulngraph.sarif current.json -o findings.sarif
 ```
 
 The export represents observed dependency advisories with stable finding fingerprints and evidence metadata. Demo reports require `--allow-demo` and remain clearly marked fictional. No source-file or line locations are invented; consumers requiring physical locations may omit these results. Compatibility with individual SARIF consumers has not been verified.
+
+### OpenVEX evidence review (CLI)
+
+```powershell
+python -m vulngraph.vex_review current.json supplier-vex.json -o vex-review.json
+```
+
+Regenerate reports with this version to include exact package URLs. The review supports a limited [OpenVEX v0.2.0](https://github.com/openvex/spec) direct-product subset: exact versioned PURL and advisory name/alias matching, status claims, justification and conflict reporting. It does not validate signatures or authenticate publishers, fully validate OpenVEX schemas, resolve nested products, or suppress findings. Every match requires manual review; risk scores and gate policy are unchanged.
