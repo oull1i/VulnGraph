@@ -101,3 +101,74 @@ async def analyze(request: Request):
         raise HTTPException(status_code=400, detail="Malformed JSON request.") from exc
     except InputError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/release", include_in_schema=False)
+def release_workspace():
+    return FileResponse(ROOT / "static" / "engineering.html")
+
+
+@app.post("/api/release")
+async def release_analysis(request: Request):
+    from starlette.concurrency import run_in_threadpool
+    from .release_guard import compare, gate
+    if request.headers.get("content-type", "").split(";", 1)[0].strip() != "application/json":
+        raise HTTPException(status_code=415, detail="Content-Type must be application/json.")
+    try:
+        chunks = bytearray()
+        async for part in request.stream():
+            if len(chunks) + len(part) > 3_000_000:
+                raise HTTPException(status_code=413, detail="Maximum combined request size is 3 MB.")
+            chunks.extend(part)
+        data = json.loads(chunks)
+        if not isinstance(data, dict) or data.get("mode") not in ("diff", "gate"):
+            raise ValueError("Invalid mode.")
+        current, baseline = data.get("current"), data.get("baseline")
+        for report in (current, baseline):
+            if report is not None and (not isinstance(report, dict) or not isinstance(report.get("findings"), list) or len(report["findings"]) > 5000):
+                raise ValueError("Invalid report or more than 5,000 findings.")
+        allow_demo = data.get("allow_demo", False)
+        coverage = data.get("coverage_confirmed", False)
+        if type(allow_demo) is not bool or type(coverage) is not bool:
+            raise ValueError("Policy flags must be booleans.")
+        if data["mode"] == "diff":
+            if baseline is None:
+                raise ValueError("Baseline report is required.")
+            return await run_in_threadpool(compare, baseline, current, allow_demo=allow_demo)
+        return await run_in_threadpool(gate, current, baseline=baseline, min_score=data.get("min_score", 80),
+                                       allow_demo=allow_demo, coverage_confirmed=coverage)
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid or incompatible report, policy or JSON input.") from exc
+
+
+@app.post("/api/evidence")
+async def evidence_review(request: Request):
+    from starlette.concurrency import run_in_threadpool
+    from .vex_review import review
+    from .sarif import to_sarif
+    if request.headers.get("content-type", "").split(";", 1)[0].strip() != "application/json":
+        raise HTTPException(status_code=415, detail="Content-Type must be application/json.")
+    try:
+        raw = bytearray()
+        async for part in request.stream():
+            if len(raw) + len(part) > 3_000_000:
+                raise HTTPException(status_code=413, detail="Maximum request size is 3 MB.")
+            raw.extend(part)
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid input.")
+        report = data.get("report")
+        allow_demo = data.get("allow_demo", False)
+        if type(allow_demo) is not bool or not isinstance(report, dict) or not isinstance(report.get("findings"), list) or len(report["findings"]) > 1000:
+            raise ValueError("Invalid report or over 1,000 findings.")
+        if data.get("mode") == "sarif":
+            return await run_in_threadpool(to_sarif, report, allow_demo=allow_demo)
+        if data.get("mode") != "vex":
+            raise ValueError("Invalid mode.")
+        vex = data.get("vex")
+        statements = vex.get("statements") if isinstance(vex, dict) else None
+        if not isinstance(statements, list) or len(statements)>200 or any(not isinstance(s,dict) or not isinstance(s.get("products"),list) or len(s["products"])>10 for s in statements):
+            raise ValueError("Invalid or oversized VEX.")
+        return await run_in_threadpool(review, report, vex, allow_demo=allow_demo)
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid or unsupported evidence document, report or limits.") from exc
